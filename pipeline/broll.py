@@ -33,9 +33,9 @@ PEXELS_API = "https://api.pexels.com/videos/search"
 
 # How many B-roll clips per script segment, per source.
 # Real footage takes priority, then we fill the rest with AI + stock.
-REAL_BROLL_PER_SEGMENT = 1       # Try to match 1 real clip per segment first
-HIGGSFIELD_BROLL_PER_SEGMENT = 1 # 1 AI-generated clip per segment (Veo)
-PEXELS_BROLL_PER_SEGMENT = 1     # 1 stock footage as filler
+REAL_BROLL_PER_SEGMENT = 3       # Try to match 3 real clips per segment first (162 clips in catalog)
+HIGGSFIELD_BROLL_PER_SEGMENT = 1 # 1 AI-generated clip per segment (Veo, fallback variety)
+PEXELS_BROLL_PER_SEGMENT = 0     # Drop Pexels — real footage covers volume now
 HIGGSFIELD_CREDITS_PER_CLIP = 20
 
 # Words to strip from B-roll queries — referring to a specific person makes Higgsfield
