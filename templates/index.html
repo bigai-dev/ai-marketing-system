@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jackson Content Pipeline</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c26;
+    --border: #2a2a38;
+    --accent: #FF4F01;
+    --accent-glow: rgba(255,79,1,0.3);
+    --accent2: #e64400;
+    --green: #22c55e;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+    --text: #f0f0f8;
+    --text2: #9090b0;
+    --text3: #5a5a7a;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    padding-bottom: 80px;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 32px;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    background: rgba(10,10,15,0.92);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-mark {
+    width: 32px; height: 32px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 800; color: white;
+  }
+  .logo-text { font-size: 15px; font-weight: 600; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 11px; color: var(--text3); margin-top: 1px; }
+
+  .header-status { display: flex; align-items: center; gap: 8px; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .status-label { font-size: 12px; color: var(--text2); }
+
+  /* ── Config Bar ── */
+  #config-bar {
+    display: none;
+    background: rgba(245,158,11,0.08);
+    border-bottom: 1px solid rgba(245,158,11,0.2);
+    padding: 10px 32px;
+    font-size: 12px;
+    color: var(--yellow);
+    gap: 8px;
+    align-items: center;
+  }
+  #config-bar.visible { display: flex; }
+
+  /* ── Main Layout ── */
+  main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 24px 0;
+  }
+
+  /* ── Sections ── */
+  .section { margin-bottom: 40px; }
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .section-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+  }
+  .step-badge {
+    font-size: 11px;
+    color: var(--text3);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 2px 8px;
+    border-radius: 20px;
+  }
+
+  /* ── Hero / CTA ── */
+  .hero {
+    text-align: center;
+    padding: 48px 0 40px;
+  }
+  .hero-date {
+    font-size: 12px;
+    color: var(--text3);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .hero-title {
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    margin-bottom: 8px;
+  }
+  .hero-title span {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero-sub {
+    font-size: 14px;
+    color: var(--text2);
+    margin-bottom: 32px;
+  }
+
+  .btn-run {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: 0 0 30px var(--accent-glow);
+    letter-spacing: -0.2px;
+  }
+  .btn-run:hover { transform: translateY(-1px); box-shadow: 0 4px 40px var(--accent-glow); }
+  .btn-run:active { transform: translateY(0); }
+  .btn-run:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* ── Loading State ── */
+  .loading-ring {
+    display: inline-block;
+    width: 18px; height: 18px;
+    border: 2px solid rgba(255,255,255,0.3);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-bar {
+    text-align: center;
+    padding: 32px;
+    color: var(--text2);
+    font-size: 14px;
+  }
+  .loading-bar .loading-ring { border-color: rgba(255,79,1,0.3); border-top-color: var(--accent); margin-right: 10px; }
+
+  /* ── Topic Cards ── */
+  .topics-grid { display: flex; flex-direction: column; gap: 12px; }
+
+  .topic-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 22px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+  .topic-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .topic-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .topic-card:hover::before { opacity: 0.04; }
+  .topic-card.selected { border-color: var(--accent); background: var(--surface2); }
+  .topic-card.selected::before { opacity: 0.06; }
+
+  .topic-inner { position: relative; z-index: 1; }
+  .topic-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .topic-rank {
+    width: 22px; height: 22px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; color: white;
+    flex-shrink: 0;
+  }
+  .topic-source {
+    font-size: 11px;
+    color: var(--text3);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 2px 8px;
+    border-radius: 20px;
+  }
+  .topic-score-total {
+    margin-left: auto;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .topic-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
+    margin-bottom: 8px;
+    letter-spacing: -0.2px;
+  }
+  .topic-hook {
+    font-size: 13px;
+    color: var(--text2);
+    font-style: italic;
+    line-height: 1.5;
+    margin-bottom: 12px;
+    padding-left: 10px;
+    border-left: 2px solid var(--accent);
+  }
+  .topic-scores {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .score-pill {
+    font-size: 11px;
+    color: var(--text3);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .score-pill .val {
+    color: var(--text2);
+    font-weight: 600;
+  }
+
+  .topic-select-btn {
+    display: none;
+    margin-top: 14px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 20px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    width: 100%;
+  }
+  .topic-select-btn:hover { background: var(--accent2); }
+  .topic-card.selected .topic-select-btn,
+  .topic-card:hover .topic-select-btn { display: block; }
+
+  /* ── Script Panel ── */
+  .script-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .script-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  .script-title {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+  }
+  .script-actions { display: flex; gap: 8px; }
+
+  .btn-sm {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text2);
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-sm:hover { border-color: var(--accent); color: var(--text); }
+  .btn-sm.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: white;
+  }
+  .btn-sm.primary:hover { background: var(--accent2); border-color: var(--accent2); }
+  .btn-sm.success {
+    background: rgba(34,197,94,0.1);
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  .script-hook-bar {
+    padding: 14px 20px;
+    background: rgba(255,79,1,0.06);
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--text2);
+  }
+  .script-hook-bar strong { color: var(--text); font-weight: 600; }
+
+  .script-table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  thead th {
+    text-align: left;
+    padding: 10px 16px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text3);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  tbody tr { border-bottom: 1px solid var(--border); }
+  tbody tr:last-child { border-bottom: none; }
+  tbody td {
+    padding: 12px 16px;
+    vertical-align: top;
+    line-height: 1.5;
+  }
+  .td-time {
+    color: var(--text3);
+    font-size: 12px;
+    white-space: nowrap;
+    width: 90px;
+  }
+  .td-vo { color: var(--text); max-width: 340px; }
+  .td-visual { color: var(--text2); font-size: 12px; max-width: 240px; }
+
+  /* Editable cells */
+  [contenteditable] {
+    outline: none;
+    border-radius: 4px;
+    padding: 2px 4px;
+    margin: -2px -4px;
+    transition: background 0.15s;
+  }
+  [contenteditable]:focus {
+    background: var(--surface2);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .script-caption-box {
+    padding: 16px 20px;
+    border-top: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  .caption-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+  .caption-text {
+    font-size: 13px;
+    color: var(--text2);
+    line-height: 1.6;
+    white-space: pre-wrap;
+    outline: none;
+    border-radius: 6px;
+    padding: 8px;
+    margin: -8px;
+    transition: background 0.15s;
+  }
+  .caption-text:focus { background: var(--surface); box-shadow: 0 0 0 1px var(--accent); }
+
+  .cta-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--text2);
+  }
+  .cta-keyword {
+    background: rgba(255,79,1,0.15);
+    color: var(--accent);
+    border: 1px solid rgba(255,79,1,0.3);
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+
+  /* ── Pipeline Tracker ── */
+  .pipeline-tracker {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+  }
+  .pipeline-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .pipeline-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .pipeline-step:last-child { border-bottom: none; }
+
+  .step-icon {
+    width: 36px; height: 36px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    transition: all 0.3s;
+  }
+  .step-icon.running {
+    background: rgba(255,79,1,0.1);
+    border-color: var(--accent);
+    animation: stepPulse 1.5s infinite;
+  }
+  .step-icon.done {
+    background: rgba(34,197,94,0.1);
+    border-color: var(--green);
+  }
+  .step-icon.error {
+    background: rgba(239,68,68,0.1);
+    border-color: var(--red);
+  }
+  @keyframes stepPulse { 0%,100%{box-shadow:none} 50%{box-shadow:0 0 12px var(--accent-glow)} }
+
+  .step-info { flex: 1; }
+  .step-name { font-size: 14px; font-weight: 600; margin-bottom: 2px; }
+  .step-desc { font-size: 12px; color: var(--text2); }
+
+  .step-status {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 20px;
+  }
+  .step-status.pending { color: var(--text3); background: var(--surface2); border: 1px solid var(--border); }
+  .step-status.running { color: var(--accent); background: rgba(255,79,1,0.1); border: 1px solid rgba(255,79,1,0.3); }
+  .step-status.done { color: var(--green); background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); }
+  .step-status.error { color: var(--red); background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); }
+  .step-status.skipped { color: var(--text3); background: var(--surface2); border: 1px solid var(--border); font-style: italic; }
+
+  /* ── History ── */
+  .history-list { display: flex; flex-direction: column; gap: 8px; }
+  .history-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-size: 13px;
+  }
+  .history-name { color: var(--text); flex: 1; margin-right: 12px; }
+  .history-date { color: var(--text3); font-size: 12px; margin-right: 12px; white-space: nowrap; }
+  .history-badges { display: flex; gap: 6px; }
+  .badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .badge.script { background: rgba(255,79,1,0.1); color: var(--accent); border: 1px solid rgba(255,79,1,0.2); }
+  .badge.video { background: rgba(34,197,94,0.1); color: var(--green); border: 1px solid rgba(34,197,94,0.2); }
+
+  /* ── Toast ── */
+  #toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 20px;
+    font-size: 13px;
+    color: var(--text);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    opacity: 0;
+    transition: all 0.3s;
+    z-index: 999;
+    max-width: 400px;
+    text-align: center;
+    pointer-events: none;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #toast.success { border-color: var(--green); }
+  #toast.error { border-color: var(--red); }
+
+  /* ── Misc ── */
+  .empty-state {
+    text-align: center;
+    padding: 40px;
+    color: var(--text3);
+    font-size: 14px;
+  }
+  .divider { height: 1px; background: var(--border); margin: 32px 0; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- ── Header ── -->
+<header>
+  <div class="logo">
+    <div class="logo-mark">J</div>
+    <div>
+      <div class="logo-text">Jackson Content Pipeline</div>
+      <div class="logo-sub">Daily Reel Automation</div>
+    </div>
+  </div>
+  <div class="header-status">
+    <div class="status-dot"></div>
+    <span class="status-label">Ready</span>
+  </div>
+</header>
+
+<!-- ── Config warning ── -->
+<div id="config-bar">
+  ⚠️ <span id="config-msg">Some API keys are missing. Open <strong>.env</strong> to add them.</span>
+</div>
+
+<!-- ── Main ── -->
+<main>
+
+  <!-- Hero -->
+  <div class="hero" id="hero-section">
+    <div class="hero-date" id="hero-date"></div>
+    <h1 class="hero-title">What's Jackson posting <span>today?</span></h1>
+    <p class="hero-sub">Scrape trending AI topics · Score them · Generate a script · Done in 5 minutes.</p>
+    <button class="btn-run" id="btn-run-topics" onclick="runTopicScrape()">
+      <span>🔍</span>
+      Find Today's Topics
+    </button>
+  </div>
+
+  <!-- Step 1: Topics -->
+  <div class="section hidden" id="section-topics">
+    <div class="section-header">
+      <span class="section-title">Step 1 — Pick a Topic</span>
+      <span class="step-badge">Top 3 of today</span>
+    </div>
+    <div id="topics-loading" class="loading-bar hidden">
+      <span class="loading-ring"></span> Scanning Reddit · HN · Product Hunt...
+    </div>
+    <div class="topics-grid" id="topics-grid"></div>
+  </div>
+
+  <!-- Step 2: Script -->
+  <div class="section hidden" id="section-script">
+    <div class="section-header">
+      <span class="section-title">Step 2 — Review Script</span>
+      <span class="step-badge" id="script-badge">60 sec · punchy news format · Jackson voice</span>
+    </div>
+    <div id="script-loading" class="loading-bar hidden">
+      <span class="loading-ring"></span> Generating script using reference transcripts + Jackson's voice...
+    </div>
+    <div id="script-panel" class="hidden"></div>
+  </div>
+
+  <!-- Step 3: Pipeline -->
+  <div class="section hidden" id="section-pipeline">
+    <div class="section-header">
+      <span class="section-title">Step 3 — Run Pipeline</span>
+      <span class="step-badge">Video · Voice · B-roll · Drive</span>
+    </div>
+    <div class="pipeline-tracker">
+      <div class="pipeline-steps" id="pipeline-steps"></div>
+      <div id="progress-bar-section" class="hidden" style="border-top:1px solid var(--border);padding:20px 0 4px;margin-top:4px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <span id="progress-step-label" style="font-size:13px;font-weight:600;color:var(--text);">Starting...</span>
+          <span id="progress-pct" style="font-size:15px;font-weight:700;color:var(--accent);">0%</span>
+        </div>
+        <div style="height:6px;background:var(--surface2);border-radius:99px;overflow:hidden;margin-bottom:10px;">
+          <div id="progress-fill" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;transition:width 0.8s ease;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text3);">
+          <span id="progress-elapsed">Elapsed: 0s</span>
+          <span id="progress-eta" style="color:var(--text2);"></span>
+        </div>
+      </div>
+    </div>
+    <div id="pipeline-cta" style="margin-top:16px; display:flex; gap:10px; flex-wrap:wrap;">
+      <button class="btn-sm primary" id="btn-full-pipeline" onclick="runFullPipeline()">
+        🚀 Run Full Pipeline (Video + Voice + B-roll)
+      </button>
+    </div>
+    <div id="pipeline-complete" class="hidden" style="margin-top:16px; padding:16px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:10px; font-size:13px; color:var(--green);">
+      ✅ Package ready in Google Drive → Jackson Pipeline Output. Your editor can grab it from there.
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- History -->
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">Recent Output</span>
+      <button class="btn-sm" onclick="loadHistory()">Refresh</button>
+    </div>
+    <div class="history-list" id="history-list">
+      <div class="empty-state">No output yet — run your first pipeline above.</div>
+    </div>
+  </div>
+
+</main>
+
+<!-- ── Toast ── -->
+<div id="toast"></div>
+
+<script>
+  // ── State ──
+  let state = {
+    topics: [],
+    selectedTopic: null,
+    script: null,
+    jobId: null,
+    pollInterval: null,
+  };
+
+  // ── Init ──
+  document.addEventListener("DOMContentLoaded", () => {
+    updateHeroDate();
+    checkConfig();
+    loadHistory();
+  });
+
+  function updateHeroDate() {
+    const d = new Date();
+    const opts = { weekday: "long", year: "numeric", month: "long", day: "numeric" };
+    document.getElementById("hero-date").textContent = d.toLocaleDateString("en-US", opts);
+  }
+
+  // ── Config Check ──
+  async function checkConfig() {
+    try {
+      const res = await fetch("/api/check-config");
+      const cfg = await res.json();
+      const bar = document.getElementById("config-bar");
+      const msg = document.getElementById("config-msg");
+
+      const missing = [];
+      if (!cfg.anthropic) missing.push("Claude API key");
+      if (!cfg.elevenlabs) missing.push("ElevenLabs");
+      if (!cfg.kling) missing.push("Higgsfield (run: higgsfield auth login)");
+
+      if (missing.length > 0) {
+        msg.innerHTML = `⚠️ Missing in <strong>.env</strong>: ${missing.join(", ")}. ${cfg.anthropic ? "Topic scraping + script generation are working fine." : "Add your Claude API key to enable script generation."}`;
+        bar.classList.add("visible");
+      }
+
+      if (cfg.transcripts_found > 0) {
+        console.log(`✅ ${cfg.transcripts_found} reference transcripts loaded`);
+      }
+    } catch (e) {
+      console.log("Config check failed:", e);
+    }
+  }
+
+  // ── Topic Scraping ──
+  async function runTopicScrape() {
+    const btn = document.getElementById("btn-run-topics");
+    btn.disabled = true;
+    btn.innerHTML = `<span class="loading-ring"></span> Scraping topics...`;
+
+    document.getElementById("section-topics").classList.remove("hidden");
+    document.getElementById("topics-loading").classList.remove("hidden");
+    document.getElementById("topics-grid").innerHTML = "";
+
+    try {
+      const res = await fetch("/api/topics");
+      const data = await res.json();
+
+      document.getElementById("topics-loading").classList.add("hidden");
+      btn.disabled = false;
+      btn.innerHTML = `<span>🔄</span> Refresh Topics`;
+
+      if (!data.success) {
+        showToast("❌ " + data.error, "error");
+        document.getElementById("topics-grid").innerHTML =
+          `<div class="empty-state">Error: ${data.error}</div>`;
+        return;
+      }
+
+      state.topics = data.topics;
+      renderTopics(data.topics);
+      document.getElementById("section-topics").scrollIntoView({ behavior: "smooth", block: "start" });
+
+    } catch (e) {
+      document.getElementById("topics-loading").classList.add("hidden");
+      btn.disabled = false;
+      btn.innerHTML = `<span>🔍</span> Find Today's Topics`;
+      showToast("❌ Network error: " + e.message, "error");
+    }
+  }
+
+  function renderTopics(topics) {
+    const grid = document.getElementById("topics-grid");
+    grid.innerHTML = "";
+
+    if (!topics || topics.length === 0) {
+      grid.innerHTML = `<div class="empty-state">No topics found. Try again in a few minutes.</div>`;
+      return;
+    }
+
+    topics.forEach((t, i) => {
+      const card = document.createElement("div");
+      card.className = "topic-card";
+      card.dataset.index = i;
+
+      const scoreMax = 40;
+      const scorePercent = Math.round((t.total / scoreMax) * 100);
+
+      card.innerHTML = `
+        <div class="topic-inner">
+          <div class="topic-meta">
+            <div class="topic-rank">${i + 1}</div>
+            <span class="topic-source">${escHtml(t.source)}</span>
+            <span class="topic-score-total">${t.total}/40</span>
+          </div>
+          <div class="topic-title">${escHtml(t.title)}</div>
+          ${t.hook ? `<div class="topic-hook">"${escHtml(t.hook)}"</div>` : ""}
+          <div class="topic-scores">
+            <span class="score-pill">⏱ Timeliness <span class="val">${t.timeliness}/10</span></span>
+            <span class="score-pill">👔 CEO fit <span class="val">${t.ceo_resonance}/10</span></span>
+            <span class="score-pill">🎬 60s fit <span class="val">${t.format_fit}/10</span></span>
+            <span class="score-pill">🔥 Viral <span class="val">${t.viral_potential}/10</span></span>
+          </div>
+          ${t.reason ? `<div style="margin-top:8px;font-size:12px;color:var(--text3)">${escHtml(t.reason)}</div>` : ""}
+          <button class="topic-select-btn" onclick="selectTopic(${i}, event)">
+            Generate Script for This Topic →
+          </button>
+        </div>`;
+
+      grid.appendChild(card);
+    });
+  }
+
+  // ── Topic Selection ──
+  function selectTopic(index, e) {
+    e.stopPropagation();
+
+    document.querySelectorAll(".topic-card").forEach(c => c.classList.remove("selected"));
+    document.querySelectorAll(".topic-card")[index].classList.add("selected");
+
+    state.selectedTopic = state.topics[index];
+    generateScript(state.selectedTopic);
+  }
+
+  // ── Script Generation ──
+  async function generateScript(topic) {
+    document.getElementById("section-script").classList.remove("hidden");
+    document.getElementById("script-loading").classList.remove("hidden");
+    document.getElementById("script-panel").classList.add("hidden");
+
+    document.getElementById("section-script").scrollIntoView({ behavior: "smooth", block: "start" });
+
+    try {
+      const res = await fetch("/api/generate-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic }),
+      });
+      const data = await res.json();
+
+      document.getElementById("script-loading").classList.add("hidden");
+
+      if (!data.success) {
+        showToast("❌ Script error: " + data.error, "error");
+        return;
+      }
+
+      state.script = data.script;
+      renderScript(data.script, topic);
+
+      // Pipeline section stays hidden until user approves the script
+
+    } catch (e) {
+      document.getElementById("script-loading").classList.add("hidden");
+      showToast("❌ " + e.message, "error");
+    }
+  }
+
+  function renderScript(script, topic) {
+    const panel = document.getElementById("script-panel");
+    panel.classList.remove("hidden");
+
+    const rows = (script.script_table || []).map(row => `
+      <tr>
+        <td class="td-time">${escHtml(row.time || "")}</td>
+        <td class="td-vo"><div contenteditable="true" oninput="syncScript()">${escHtml(row.vo || "")}</div></td>
+        <td class="td-visual"><div contenteditable="true" oninput="syncScript()">${escHtml(row.visual || "")}</div></td>
+      </tr>`).join("");
+
+    panel.innerHTML = `
+      <div class="script-panel">
+        <div class="script-topbar">
+          <div class="script-title">${escHtml(script.title || topic.title || "Script")}</div>
+          <div class="script-actions">
+            <button class="btn-sm" onclick="copyScript()">📋 Copy VO</button>
+            <button class="btn-sm" onclick="regenerateScript()">🔄 Regenerate</button>
+            <button class="btn-sm" id="btn-update-meta" onclick="updateScriptMeta()" title="After editing VO, click to auto-update visuals + timing to match">
+              🪄 Update Visuals & Timing
+            </button>
+            <button class="btn-sm" id="btn-notion" onclick="pushToNotion()" style="border-color:#FF4F01;color:#ffaa80;">
+              <span id="notion-btn-icon">🔲</span> Push to Notion
+            </button>
+          </div>
+        </div>
+        <div class="script-hook-bar" style="display:flex;align-items:baseline;gap:6px;">
+          🎯 <strong>Hook:</strong>
+          <span contenteditable="true" id="hook-text" oninput="syncScript()"
+            style="flex:1;outline:none;border-radius:4px;padding:2px 4px;margin:-2px -4px;transition:background 0.15s;"
+            onfocus="this.style.background='var(--surface2)';this.style.boxShadow='0 0 0 1px var(--accent)'"
+            onblur="this.style.background='';this.style.boxShadow=''"
+          >${escHtml(script.hook_line || "")}</span>
+        </div>
+        <div class="script-table-wrap">
+          <table>
+            <thead><tr>
+              <th>Time</th>
+              <th>Voiceover (editable)</th>
+              <th>Visual</th>
+            </tr></thead>
+            <tbody id="script-tbody">${rows}</tbody>
+          </table>
+        </div>
+        <div class="script-caption-box">
+          <div class="caption-label">Caption</div>
+          <div class="caption-text" contenteditable="true" id="caption-text">${escHtml(script.caption || "")}</div>
+        </div>
+        <div class="cta-row">
+          DM keyword: <span class="cta-keyword">${escHtml(script.cta_keyword || "")}</span>
+        </div>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <button class="btn-run" style="padding:12px 24px;font-size:14px;" onclick="approveScript()">
+          ✅ Approve Script — Run Pipeline →
+        </button>
+        <button class="btn-sm success" onclick="saveScriptOnly()">💾 Save Script Only</button>
+        <span style="font-size:12px;color:var(--text3);">Click any cell above to edit first</span>
+      </div>`;
+  }
+
+  function syncScript() {
+    if (!state.script) return;
+    const rows = document.querySelectorAll("#script-tbody tr");
+    rows.forEach((row, i) => {
+      if (state.script.script_table && state.script.script_table[i]) {
+        const cells = row.querySelectorAll("[contenteditable]");
+        if (cells[0]) state.script.script_table[i].vo = cells[0].innerText;
+        if (cells[1]) state.script.script_table[i].visual = cells[1].innerText;
+      }
+    });
+    const captionEl = document.getElementById("caption-text");
+    if (captionEl) state.script.caption = captionEl.innerText;
+    const hookEl = document.getElementById("hook-text");
+    if (hookEl) state.script.hook_line = hookEl.innerText;
+  }
+
+  function approveScript() {
+    syncScript();
+    document.getElementById("section-pipeline").classList.remove("hidden");
+    renderPipelineSteps({ video:"pending", audio:"pending", broll:"pending", drive:"pending" });
+    document.getElementById("section-pipeline").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function copyScript() {
+    if (!state.script || !state.script.script_table) return;
+    const vo = state.script.script_table.map(r => r.vo).join("\n\n");
+    navigator.clipboard.writeText(vo).then(() => showToast("✅ VO text copied to clipboard", "success"));
+  }
+
+  function regenerateScript() {
+    if (!state.selectedTopic) return;
+    generateScript(state.selectedTopic);
+  }
+
+  async function updateScriptMeta() {
+    if (!state.script || !state.script.script_table) {
+      showToast("Generate a script first.", "error");
+      return;
+    }
+    syncScript();   // capture current edits
+
+    const btn = document.getElementById("btn-update-meta");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loading-ring" style="width:12px;height:12px;border-width:1.5px;vertical-align:middle;"></span> Updating...';
+
+    try {
+      const res = await fetch("/api/update-script-meta", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script: state.script, topic: state.selectedTopic }),
+      });
+      const data = await res.json();
+
+      btn.disabled = false;
+      btn.innerHTML = "🪄 Update Visuals & Timing";
+
+      if (!data.success) {
+        showToast("❌ " + data.error, "error");
+        return;
+      }
+
+      // Replace ONLY time + visual columns. Keep user's edited VO/hook/caption intact.
+      const updated = data.script;
+      const oldTable = state.script.script_table || [];
+      const newTable = updated.script_table || [];
+      const merged = oldTable.map((row, i) => ({
+        ...row,
+        time: newTable[i]?.time || row.time,
+        visual: newTable[i]?.visual || row.visual,
+      }));
+      state.script.script_table = merged;
+
+      // Re-render the script panel (keeps everything else, refreshes the table)
+      renderScript(state.script, state.selectedTopic);
+      showToast("✅ Visuals & timing updated to match your edits.", "success");
+    } catch (e) {
+      btn.disabled = false;
+      btn.innerHTML = "🪄 Update Visuals & Timing";
+      showToast("❌ " + e.message, "error");
+    }
+  }
+
+  // ── Pipeline Steps ──
+  const STEPS = [
+    { key: "video", icon: "🎬", name: "Generate Video Clips", desc: "Kling 3.0 with sound — Jackson lipsynced to each script chunk" },
+    { key: "audio", icon: "🎙", name: "Convert Voice to Jackson", desc: "ElevenLabs STS — clean audio, swap American voice → Jackson's voice" },
+    { key: "broll", icon: "🎥", name: "Generate B-roll", desc: "Real Jackson clips (priority) · Veo AI (no-people) · Pexels filler" },
+    { key: "drive", icon: "📁", name: "Save to Google Drive", desc: "All files saved to today's dated folder — clips, audio, B-roll, final video" },
+  ];
+
+  // Estimated seconds per step — used for progress bar and ETA
+  const STEP_WEIGHTS = { audio: 45, video: 900, broll: 120, drive: 45 };
+
+  let prog = { stepStartTimes: {}, lastStepStates: {}, interval: null, pipelineStart: null };
+
+  function startProgressTracking() {
+    prog.pipelineStart = Date.now();
+    prog.stepStartTimes = {};
+    prog.lastStepStates = {};
+    document.getElementById("progress-bar-section").classList.remove("hidden");
+    if (prog.interval) clearInterval(prog.interval);
+    prog.interval = setInterval(updateProgressBar, 1000);
+    updateProgressBar();
+  }
+
+  function stopProgressTracking() {
+    if (prog.interval) { clearInterval(prog.interval); prog.interval = null; }
+  }
+
+  function updateProgressBar() {
+    const steps = prog.lastStepStates;
+    const now = Date.now();
+    const keys = STEPS.map(s => s.key);
+    const totalWeight = keys.reduce((s, k) => s + (STEP_WEIGHTS[k] || 0), 0);
+
+    let completedWeight = 0;
+    let currentKey = null;
+
+    for (const key of keys) {
+      const status = steps[key] || "pending";
+      const w = STEP_WEIGHTS[key] || 0;
+      if (status === "done" || status === "skipped") {
+        completedWeight += w;
+      } else if (status === "running") {
+        currentKey = key;
+        const elapsed = (now - (prog.stepStartTimes[key] || now)) / 1000;
+        completedWeight += Math.min(elapsed, w * 0.93);
+        break;
+      }
+    }
+
+    const pct = Math.min(99, Math.round((completedWeight / totalWeight) * 100));
+    const remaining = Math.max(0, totalWeight - completedWeight);
+    const totalElapsed = prog.pipelineStart ? (now - prog.pipelineStart) / 1000 : 0;
+
+    const stepDef = STEPS.find(s => s.key === currentKey);
+    const stepLabel = currentKey ? stepDef.name : "Finalizing...";
+
+    document.getElementById("progress-fill").style.width = pct + "%";
+    document.getElementById("progress-pct").textContent = pct + "%";
+    document.getElementById("progress-step-label").textContent = stepLabel;
+    document.getElementById("progress-elapsed").textContent = "Elapsed: " + fmtDur(totalElapsed);
+    document.getElementById("progress-eta").textContent = currentKey ? ("~" + fmtDur(remaining) + " remaining") : "";
+  }
+
+  function fmtDur(s) {
+    s = Math.max(0, Math.round(s));
+    if (s < 60) return s + "s";
+    const m = Math.floor(s / 60), sec = s % 60;
+    return sec > 0 ? `${m}m ${sec}s` : `${m}m`;
+  }
+
+  function renderPipelineSteps(stepStates) {
+    const container = document.getElementById("pipeline-steps");
+    container.innerHTML = STEPS.map(s => {
+      const status = stepStates[s.key] || "pending";
+      const iconClass = status === "running" ? "running" : status === "done" ? "done" : status === "error" ? "error" : "";
+      const icon = status === "done" ? "✅" : status === "running" ? "⟳" : status === "error" ? "❌" : status === "skipped" ? "—" : s.icon;
+      return `
+        <div class="pipeline-step" id="step-${s.key}">
+          <div class="step-icon ${iconClass}">${icon}</div>
+          <div class="step-info">
+            <div class="step-name">${s.name}</div>
+            <div class="step-desc">${s.desc}</div>
+          </div>
+          <span class="step-status ${status}">${status}</span>
+        </div>`;
+    }).join("");
+  }
+
+  // ── Save Script Only ──
+  async function saveScriptOnly() {
+    if (!state.script || !state.selectedTopic) {
+      showToast("No script to save yet.", "error");
+      return;
+    }
+
+    syncScript();
+
+    const btn = document.getElementById("btn-save-script");
+    btn.disabled = true;
+    btn.textContent = "Saving...";
+
+    try {
+      const res = await fetch("/api/save-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script: state.script, topic: state.selectedTopic }),
+      });
+      const data = await res.json();
+
+      btn.disabled = false;
+      btn.textContent = "💾 Save Script to Drive Now";
+
+      if (data.success) {
+        showToast("✅ Script saved to Google Drive!", "success");
+        loadHistory();
+      } else {
+        showToast("❌ Save failed: " + data.error, "error");
+      }
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "💾 Save Script to Drive Now";
+      showToast("❌ " + e.message, "error");
+    }
+  }
+
+  // ── Push to Notion ──
+  async function pushToNotion() {
+    if (!state.script || !state.selectedTopic) {
+      showToast("Generate a script first.", "error");
+      return;
+    }
+
+    syncScript();
+
+    const btn = document.getElementById("btn-notion");
+    const icon = document.getElementById("notion-btn-icon");
+    btn.disabled = true;
+    icon.innerHTML = '<span class="loading-ring" style="width:12px;height:12px;border-width:1.5px;vertical-align:middle;"></span>';
+
+    try {
+      const res = await fetch("/api/push-to-notion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script: state.script, topic: state.selectedTopic }),
+      });
+      const data = await res.json();
+
+      btn.disabled = false;
+      icon.textContent = "🔲";
+
+      if (data.success) {
+        showToast("✅ Script pushed to Notion!", "success");
+        // Open the new page in a new tab
+        if (data.page_url) {
+          window.open(data.page_url, "_blank");
+        }
+      } else {
+        showToast("❌ Notion error: " + data.error, "error");
+      }
+    } catch (e) {
+      btn.disabled = false;
+      icon.textContent = "🔲";
+      showToast("❌ " + e.message, "error");
+    }
+  }
+
+  // ── Full Pipeline ──
+  async function runFullPipeline() {
+    if (!state.script || !state.selectedTopic) {
+      showToast("Generate a script first.", "error");
+      return;
+    }
+
+    syncScript();
+
+    const btn = document.getElementById("btn-full-pipeline");
+    btn.disabled = true;
+    btn.textContent = "Starting pipeline...";
+
+    try {
+      const res = await fetch("/api/run-pipeline", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script: state.script, topic: state.selectedTopic }),
+      });
+      const data = await res.json();
+
+      if (!data.success) {
+        btn.disabled = false;
+        btn.textContent = "🚀 Run Full Pipeline";
+        showToast("❌ " + data.error, "error");
+        return;
+      }
+
+      state.jobId = data.job_id;
+      document.getElementById("pipeline-cta").style.display = "none";
+      startPolling();
+      startProgressTracking();
+      showToast("🚀 Pipeline started!", "success");
+
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "🚀 Run Full Pipeline";
+      showToast("❌ " + e.message, "error");
+    }
+  }
+
+  function startPolling() {
+    if (state.pollInterval) clearInterval(state.pollInterval);
+    state.pollInterval = setInterval(pollStatus, 5000);
+    pollStatus();
+  }
+
+  async function pollStatus() {
+    if (!state.jobId) return;
+
+    try {
+      const res = await fetch(`/api/status/${state.jobId}`);
+      const data = await res.json();
+      if (!data.success) return;
+
+      const job = data.job;
+      const newSteps = job.steps || {};
+
+      // Track when each step first goes "running"
+      for (const [key, status] of Object.entries(newSteps)) {
+        if (status === "running" && !prog.stepStartTimes[key]) {
+          prog.stepStartTimes[key] = Date.now();
+        }
+      }
+      prog.lastStepStates = newSteps;
+
+      renderPipelineSteps(newSteps);
+
+      if (job.status === "complete") {
+        clearInterval(state.pollInterval);
+        prog.lastStepStates = newSteps;
+        stopProgressTracking();
+        document.getElementById("progress-fill").style.width = "100%";
+        document.getElementById("progress-pct").textContent = "100%";
+        document.getElementById("progress-step-label").textContent = "All done!";
+        document.getElementById("progress-eta").textContent = "";
+        document.getElementById("pipeline-complete").classList.remove("hidden");
+        loadHistory();
+        showToast("🎉 All done! Package is in Google Drive.", "success");
+      } else if (job.status === "error") {
+        clearInterval(state.pollInterval);
+        stopProgressTracking();
+        showToast("❌ Pipeline error: " + (job.error || "Unknown error"), "error");
+        document.getElementById("pipeline-cta").style.display = "flex";
+        document.getElementById("btn-full-pipeline").disabled = false;
+        document.getElementById("btn-full-pipeline").textContent = "🚀 Retry Pipeline";
+      }
+    } catch (e) {
+      console.log("Poll error:", e);
+    }
+  }
+
+  // ── History ──
+  async function loadHistory() {
+    try {
+      const res = await fetch("/api/history");
+      const data = await res.json();
+      const list = document.getElementById("history-list");
+
+      if (!data.success || !data.history || data.history.length === 0) {
+        list.innerHTML = `<div class="empty-state">No output yet — run your first pipeline above.</div>`;
+        return;
+      }
+
+      list.innerHTML = data.history.map(h => `
+        <div class="history-item">
+          <span class="history-name">${escHtml(h.name)}</span>
+          <span class="history-date">${h.date}</span>
+          <div class="history-badges">
+            ${h.has_script ? '<span class="badge script">Script</span>' : ""}
+            ${h.has_video ? '<span class="badge video">Video</span>' : ""}
+          </div>
+        </div>`).join("");
+    } catch (e) {
+      console.log("History load error:", e);
+    }
+  }
+
+  // ── Toast ──
+  let toastTimer;
+  function showToast(msg, type = "") {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.className = `show ${type}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.className = "", 4000);
+  }
+
+  // ── Utils ──
+  function escHtml(str) {
+    if (!str) return "";
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+</script>
+</body>
+</html>

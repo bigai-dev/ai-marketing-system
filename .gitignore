@@ -1,0 +1,39 @@
+# ─── Secrets ───
+.env
+.env.local
+
+# ─── Python ───
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ─── Local data / generated output ───
+output/
+Jackson Pipeline Output/
+
+# Local real-footage folder (private clips)
+broll_real/
+
+# Local reference photos (private)
+photos/
+jackson_reference.jpg
+
+# Media files
+*.mp3
+*.mp4
+*.mov
+*.m4v
+*.wav
+
+# Old experiments
+LatentSync/
+
+# ─── OS ───
+.DS_Store
+Thumbs.db
+
+# ─── IDE ───
+.vscode/
+.idea/
+*.swp
