@@ -33,9 +33,9 @@ PEXELS_API = "https://api.pexels.com/videos/search"
 
 # How many B-roll clips per script segment, per source.
 # Real footage takes priority, then we fill the rest with AI + stock.
-REAL_BROLL_PER_SEGMENT = 3       # Try to match 3 real clips per segment first (162 clips in catalog)
-HIGGSFIELD_BROLL_PER_SEGMENT = 1 # 1 AI-generated clip per segment (Veo, fallback variety)
-PEXELS_BROLL_PER_SEGMENT = 0     # Drop Pexels — real footage covers volume now
+REAL_BROLL_PER_SEGMENT = 3       # Most weight — authentic Jackson footage (162 clips available)
+HIGGSFIELD_BROLL_PER_SEGMENT = 2 # Medium weight — AI-generated variety (Veo)
+PEXELS_BROLL_PER_SEGMENT = 2     # Light weight — stock footage filler
 HIGGSFIELD_CREDITS_PER_CLIP = 20
 
 # Words to strip from B-roll queries — referring to a specific person makes Higgsfield
@@ -162,29 +162,44 @@ def _build_query(segment, script, variant=0):
     Build a B-roll search/prompt query, biased toward objects, environments, and
     actions — NOT people. Strips person references so we don't generate fake actors
     that don't look like Jackson.
+
+    Multiple variants produce DIFFERENT queries so each B-roll slot searches for
+    something distinct (avoids Pexels/real-clip duplication).
     """
     visual = segment.get("visual", "").strip()
     vo = segment.get("vo", "").strip()
     topic_title = (script.get("title") or "").strip()
 
-    # Pull keywords from visual description first (segment's intent), then VO fallback
     visual_keywords = _extract_keywords(visual, max_words=8) if visual else []
-    vo_keywords = _extract_keywords(vo, max_words=12)
-
-    if variant == 0:
-        # Use visual description's concrete words (excluding person refs)
-        words = visual_keywords[:5] if visual_keywords else vo_keywords[:5]
-        return " ".join(words) or "modern office workspace"
-
-    if variant == 1:
-        mid = vo_keywords[3:8] if len(vo_keywords) > 5 else vo_keywords
-        return " ".join(mid) or "office workplace minimal"
-
-    # variant == 2: last keywords + topic
-    tail = vo_keywords[-5:] if len(vo_keywords) > 5 else vo_keywords
+    vo_keywords = _extract_keywords(vo, max_words=16)
     topic_kw = _extract_keywords(topic_title, max_words=3)
-    combined = (topic_kw + tail)[:6]
-    return " ".join(combined) or "technology innovation"
+
+    # Variants 0-6 each pull a DIFFERENT keyword slice so the 7 slots per segment
+    # don't all search the same query.
+    variants = [
+        # 0: visual description's concrete words
+        " ".join(visual_keywords[:5]) or " ".join(vo_keywords[:5]),
+        # 1: first 5 VO keywords
+        " ".join(vo_keywords[:5]),
+        # 2: middle slice
+        " ".join(vo_keywords[3:8]),
+        # 3: end slice + topic
+        " ".join((topic_kw + vo_keywords[-5:])[:6]),
+        # 4: topic + first VO keyword
+        " ".join((topic_kw + vo_keywords[:3])),
+        # 5: visual keywords later half + topic
+        " ".join((visual_keywords[3:] + topic_kw)[:5]),
+        # 6: mid VO slice (offset)
+        " ".join(vo_keywords[5:10]),
+    ]
+    fallbacks = ["modern office workspace", "office workplace minimal",
+                 "technology innovation", "abstract gradient", "city skyline aerial",
+                 "minimalist desk setup", "blurred motion lights"]
+
+    q = variants[variant % len(variants)].strip()
+    if not q:
+        q = fallbacks[variant % len(fallbacks)]
+    return q
 
 
 def _extract_keywords(text, max_words=12):
