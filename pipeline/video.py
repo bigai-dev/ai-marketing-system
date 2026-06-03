@@ -1,14 +1,14 @@
 """
 Video Generator — creates talking head clips using Kling 3.0 via Higgsfield CLI.
-Uses Jackson's reference photo (image-to-video) so every clip looks consistent.
+Uses Jay's reference photo (image-to-video) so every clip looks consistent.
 Each script segment becomes a separate clip.
 
 Requires:
   - higgsfield CLI authenticated (run: higgsfield auth login)
-  - jackson_reference.jpg in the Jackson Pipeline folder (or JACKSON_PHOTO_PATH in .env)
+  - jay_reference.jpg in the Jay Pipeline folder (or JAY_PHOTO_PATH in .env)
 
 Optional .env:
-  JACKSON_PHOTO_PATH  — path to reference photo
+  JAY_PHOTO_PATH  — path to reference photo
   KLING_DURATION      — clip duration in seconds (default: 10)
   KLING_MODE          — "pro" or "std" (default: pro)
 """
@@ -23,8 +23,8 @@ from pathlib import Path
 
 
 # Per-clip prompt: Kling 3.0 with --sound on generates American English speech +
-# lipsync. STS later swaps voice to Jackson while preserving timing → lipsync stays.
-# Strict expression constraints: keep face minimal so Jackson looks like himself.
+# lipsync. STS later swaps voice to Jay while preserving timing → lipsync stays.
+# Strict expression constraints: keep face minimal so Jay looks like himself.
 PROMPT_TEMPLATE = (
     "Person speaks directly to camera in clear American English, calm and deadpan. "
     "Says these exact words: \"{chunk}\". "
@@ -39,9 +39,10 @@ PROMPT_TEMPLATE = (
     "Looks like a calm experienced presenter recording professionally — controlled, neutral, confident."
 )
 
-# Each Kling clip is 10 seconds. At natural speaking pace (~130-140 wpm),
-# 22 words fits comfortably in 10 seconds without rushing.
-MAX_WORDS_PER_CLIP = 22
+# Each Kling clip is 10 seconds. 30 words / 10s ≈ 180 wpm — slightly faster than
+# calm conversational pace but still natural. Tuned for 15s short-form reels where
+# we want exactly 1 Kling clip per script segment (no further chunking).
+MAX_WORDS_PER_CLIP = 30
 
 # Add one extra clip as buffer so the video is always slightly longer than the audio
 CLIP_BUFFER = 1
@@ -77,8 +78,8 @@ def _find_higgsfield():
 def _get_photos():
     """
     Return ordered list of photo paths to rotate across clips.
-    Looks in: Jackson Pipeline/photos/ folder first.
-    Falls back to JACKSON_PHOTO_PATH or jackson_reference.jpg.
+    Looks in: Jay Pipeline/photos/ folder first.
+    Falls back to JAY_PHOTO_PATH or jay_reference.jpg.
     """
     script_dir = Path(__file__).parent.parent
     photos_dir = script_dir / "photos"
@@ -93,12 +94,12 @@ def _get_photos():
             return photos
 
     # Fallback to single reference photo
-    photo_env = os.environ.get("JACKSON_PHOTO_PATH", "").strip()
-    fallback = Path(photo_env) if photo_env else (script_dir / "jackson_reference.jpg")
+    photo_env = os.environ.get("JAY_PHOTO_PATH", "").strip()
+    fallback = Path(photo_env) if photo_env else (script_dir / "jay_reference.jpg")
 
     if not fallback.exists():
         raise FileNotFoundError(
-            f"No photos found in photos/ folder and no jackson_reference.jpg found.\n"
+            f"No photos found in photos/ folder and no jay_reference.jpg found.\n"
             f"Add at least one photo to the photos/ folder."
         )
     return [fallback]
@@ -177,12 +178,12 @@ def generate_video_clips(script, output_folder, audio_duration=None):
        American English speech AND lipsyncs the mouth to that audio)
     3. Download the clip
     4. Run audio through ElevenLabs Speech-to-Speech to convert American voice
-       → Jackson's voice (timing preserved → lipsync stays correct)
-    5. Save final clip with Jackson's voice baked in
+       → Jay's voice (timing preserved → lipsync stays correct)
+    5. Save final clip with Jay's voice baked in
 
-    Returns list of clip dicts with local_path (clips already have Jackson's voice).
+    Returns list of clip dicts with local_path (clips already have Jay's voice).
     """
-    from pipeline.audio import convert_clip_to_jackson_voice
+    from pipeline.audio import convert_clip_to_jay_voice
     import requests as _req
 
     hf = _find_higgsfield()
@@ -250,9 +251,9 @@ def generate_video_clips(script, output_folder, audio_duration=None):
         except Exception as e:
             raise Exception(f"Clip {clip_num} download failed: {e}")
 
-        # Step 3: STS-convert audio to Jackson's voice (preserves timing → lipsync stays correct)
-        print(f"[Video] Clip {clip_num} → ElevenLabs STS (American → Jackson)...")
-        ok = convert_clip_to_jackson_voice(kling_raw_path, final_clip_path)
+        # Step 3: STS-convert audio to Jay's voice (preserves timing → lipsync stays correct)
+        print(f"[Video] Clip {clip_num} → ElevenLabs STS (American → Jay)...")
+        ok = convert_clip_to_jay_voice(kling_raw_path, final_clip_path)
         if not ok:
             print(f"[Video] STS failed for clip {clip_num} — keeping Kling raw clip with American voice")
             shutil.copy2(kling_raw_path, final_clip_path)

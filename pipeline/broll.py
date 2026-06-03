@@ -2,21 +2,21 @@
 B-roll Generator — finds or creates cutaway footage for each script segment.
 
 Priority order per slot:
-  1. Real Jackson footage (from JACKSON_BROLL_DIR — best, free, authentic)
+  1. Real Jay footage (from JAY_BROLL_DIR — best, free, authentic)
   2. Higgsfield Veo 3.1 Lite (AI-generated, no people/no text)
   3. Pexels free stock footage (final fallback)
 
-Real footage matching: scans JACKSON_BROLL_DIR for .mp4 files, scores filenames
+Real footage matching: scans JAY_BROLL_DIR for .mp4 files, scores filenames
 against the segment's keywords, picks best match. To use, name files descriptively:
-  jackson_typing_laptop.mp4
-  jackson_walking_street.mp4
-  jackson_drinking_coffee.mp4
+  jay_typing_laptop.mp4
+  jay_walking_street.mp4
+  jay_drinking_coffee.mp4
   hands_on_keyboard.mp4
   office_desk_setup.mp4
 
 Requires in .env:
   PEXELS_API_KEY        — free from pexels.com/api (fallback)
-  JACKSON_BROLL_DIR     — path to real Jackson footage folder (optional)
+  JAY_BROLL_DIR     — path to real Jay footage folder (optional)
   (Higgsfield auth via CLI — already set up)
 """
 
@@ -32,16 +32,19 @@ from pathlib import Path
 PEXELS_API = "https://api.pexels.com/videos/search"
 
 # How many B-roll clips per script segment, per source.
-# Real footage takes priority, then we fill the rest with AI + stock.
-REAL_BROLL_PER_SEGMENT = 3       # Most weight — authentic Jackson footage (162 clips available)
-HIGGSFIELD_BROLL_PER_SEGMENT = 2 # Medium weight — AI-generated variety (Veo)
-PEXELS_BROLL_PER_SEGMENT = 2     # Light weight — stock footage filler
+# Light config for 15s reels (3 segments → 3 B-roll total): free Pexels only.
+# Veo (Higgsfield AI B-roll) is DISABLED per user requirement — do NOT raise
+# HIGGSFIELD_BROLL_PER_SEGMENT above 0 without explicit user approval. The REAL
+# slot's fallback chain has also been edited to skip Veo (goes real→Pexels).
+REAL_BROLL_PER_SEGMENT = 0       # Skip real-footage slot (user has no real B-roll configured)
+HIGGSFIELD_BROLL_PER_SEGMENT = 0 # Veo DISABLED — do not enable
+PEXELS_BROLL_PER_SEGMENT = 1     # 1 free Pexels cutaway per segment = 3 total for a 15s reel
 HIGGSFIELD_CREDITS_PER_CLIP = 20
 
 # Words to strip from B-roll queries — referring to a specific person makes Higgsfield
-# generate random foreign actors that don't look like Jackson.
+# generate random foreign actors that don't look like Jay.
 PERSON_WORDS = {
-    "jackson", "person", "presenter", "host", "speaker", "man", "guy",
+    "jay", "person", "presenter", "host", "speaker", "man", "guy",
     "him", "his", "he", "actor", "performer", "anchor", "narrator",
     "talking", "speaking", "looks", "look", "looking", "nodding", "smiling",
     "tight", "frame", "camera", "shot", "close-up", "closeup", "medium",
@@ -65,9 +68,9 @@ def fetch_broll(script, output_folder):
     real_dir = _get_real_broll_dir()
     real_catalog = _scan_real_broll(real_dir)
     if real_catalog:
-        print(f"[B-roll] Found {len(real_catalog)} real Jackson clips in {real_dir}")
+        print(f"[B-roll] Found {len(real_catalog)} real Jay clips in {real_dir}")
     else:
-        print(f"[B-roll] No real-footage folder configured (set JACKSON_BROLL_DIR or create broll_real/)")
+        print(f"[B-roll] No real-footage folder configured (set JAY_BROLL_DIR or create broll_real/)")
 
     per_segment = REAL_BROLL_PER_SEGMENT + HIGGSFIELD_BROLL_PER_SEGMENT + PEXELS_BROLL_PER_SEGMENT
     total = len(segments) * per_segment
@@ -87,7 +90,7 @@ def fetch_broll(script, output_folder):
             return False
 
     for i, segment in enumerate(segments):
-        # Slot type 1: REAL FOOTAGE (priority — best quality, free, authentic Jackson)
+        # Slot type 1: REAL FOOTAGE (priority — best quality, free, authentic Jay)
         for j in range(REAL_BROLL_PER_SEGMENT):
             clip_num += 1
             dest = output_folder / f"broll_{clip_num:02d}.mp4"
@@ -102,13 +105,10 @@ def fetch_broll(script, output_folder):
                     results.append({"segment": i, "query": query, "local_path": str(dest), "status": "done", "source": "real"})
                     continue
 
-            # No real match → fall through to AI generation for this slot
-            print(f"[B-roll] {clip_num}/{total} (seg {i+1}, real→Veo fallback): \"{query}\"")
-            success = _generate_higgsfield(query, dest)
-            source = "higgsfield-realfallback"
-            if not success:
-                success = _pexels_download(query, dest)
-                source = "pexels-realfallback"
+            # No real match → fall back DIRECTLY to Pexels (Veo disabled per user)
+            print(f"[B-roll] {clip_num}/{total} (seg {i+1}, real→Pexels fallback): \"{query}\"")
+            success = _pexels_download(query, dest)
+            source = "pexels-realfallback"
             if success:
                 size_kb = dest.stat().st_size // 1024
                 print(f"[B-roll] Saved: {dest.name} ({size_kb} KB, {source})")
@@ -161,7 +161,7 @@ def _build_query(segment, script, variant=0):
     """
     Build a B-roll search/prompt query, biased toward objects, environments, and
     actions — NOT people. Strips person references so we don't generate fake actors
-    that don't look like Jackson.
+    that don't look like Jay.
 
     Multiple variants produce DIFFERENT queries so each B-roll slot searches for
     something distinct (avoids Pexels/real-clip duplication).
@@ -218,12 +218,12 @@ def _extract_keywords(text, max_words=12):
 # ── Real footage matching (highest priority) ──────────────────────────────────
 
 def _get_real_broll_dir():
-    """Return the configured Jackson real-footage folder, or None if not set/missing."""
-    env = os.environ.get("JACKSON_BROLL_DIR", "").strip()
+    """Return the configured Jay real-footage folder, or None if not set/missing."""
+    env = os.environ.get("JAY_BROLL_DIR", "").strip()
     if env:
         p = Path(env)
         return p if p.exists() and p.is_dir() else None
-    # Default: Jackson Pipeline/broll_real/
+    # Default: Jay Pipeline/broll_real/
     default = Path(__file__).parent.parent / "broll_real"
     return default if default.exists() and default.is_dir() else None
 
@@ -231,7 +231,7 @@ def _get_real_broll_dir():
 def _scan_real_broll(broll_dir):
     """Recursively scan the real-footage folder. Returns list of (path, keywords_set).
     Keywords come from BOTH the filename stem AND the parent folder names — so
-    organising clips into folders like 'Jackson on laptop/' is enough; you don't
+    organising clips into folders like 'Jay on laptop/' is enough; you don't
     need to rename every file."""
     if not broll_dir:
         return []
@@ -255,7 +255,7 @@ def _scan_real_broll(broll_dir):
 
         # Strip generic noise tokens that don't help matching (filenames + boilerplate)
         noise = {"img", "mov", "mp4", "the", "and", "video", "videos", "footage",
-                 "clip", "clips", "jackson", "dji", "mimo", "glamour", "raw",
+                 "clip", "clips", "jay", "dji", "mimo", "glamour", "raw",
                  "edited", "final"}
         tokens = set()
         for s in sources:
@@ -272,7 +272,7 @@ def _find_real_broll(query, catalog, used):
     """Pick the best-matching real footage file for a query, that hasn't been used yet.
     Returns Path or None.
     Score = (overlap_count, -len(file_words)) — prefers more matches, then prefers
-    folders with FEWER tags (more specific). E.g. 'Jackson on laptop' (1 tag: laptop)
+    folders with FEWER tags (more specific). E.g. 'Jay on laptop' (1 tag: laptop)
     beats 'Big Office Opening' (3 tags) when query has 'laptop office'."""
     if not catalog:
         return None
@@ -313,7 +313,14 @@ def _find_higgsfield():
 
 
 def _generate_higgsfield(query, dest_path):
-    """Generate a B-roll clip using Higgsfield Veo 3.1 Lite. Returns True on success."""
+    """Generate a B-roll clip using Higgsfield Veo 3.1 Lite. Returns True on success.
+
+    HARD-DISABLED: Veo is off by user request. Returns False immediately without
+    making any Higgsfield CLI call. To re-enable: delete the early return below.
+    """
+    print(f"[B-roll] Veo skipped (disabled by user) for query: \"{query[:60]}\"")
+    return False
+    # --- unreachable below; preserved for if/when Veo is re-enabled ---
     hf = _find_higgsfield()
     if not hf:
         return False

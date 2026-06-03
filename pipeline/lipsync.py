@@ -1,5 +1,5 @@
 """
-Lip Sync — applies Jackson's audio to video clips using Weavy AI (Sora 2 Pro).
+Lip Sync — applies Jay's audio to video clips using Weavy AI (Sora 2 Pro).
 Requires: WEAVY_API_KEY in .env
 
 STATUS: Stub — Weavy AI API endpoints to be confirmed.
@@ -14,7 +14,7 @@ import json
 
 def run_lipsync(video_clips, audio_path):
     """
-    Apply Jackson's voice audio to video clips via lip sync.
+    Apply Jay's voice audio to video clips via lip sync.
     video_clips: list of clip dicts (each has 'video_url')
     audio_path: local path to the generated .mp3 file
 

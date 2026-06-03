@@ -4,12 +4,23 @@ using a reference-creator format learned from sample transcripts.
 Loads reference transcripts and the brand-voice guide at runtime.
 """
 
-import anthropic
+from openai import OpenAI
 import os
 import json
 import re
 import requests
 from pathlib import Path
+
+
+def _llm_client():
+    return OpenAI(
+        api_key=os.environ["DEEPSEEK_API_KEY"],
+        base_url=os.environ.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com",
+    )
+
+
+def _llm_model():
+    return os.environ.get("DEEPSEEK_MODEL") or "deepseek-v4-flash"
 
 
 # Hardcoded CTA — always replaces the last segment's VO. Edit this line to change the wording.
@@ -19,10 +30,8 @@ CTA_TEMPLATE = "Follow along for more AI updates like this."
 def load_transcripts():
     """Load all reference-creator transcripts from the configured folder."""
     transcript_dir = Path(
-        os.environ.get(
-            "TRANSCRIPTS_DIR",
-            str(Path.home() / "reference_transcripts")
-        )
+        os.environ.get("TRANSCRIPTS_DIR")
+        or str(Path.home() / "reference_transcripts")
     )
 
     transcripts = []
@@ -57,14 +66,9 @@ def load_transcripts():
 
 
 def load_brand_voice():
-    """Load Jackson's brand voice guide."""
+    """Load the creator's brand voice guide (markdown at BRAND_VOICE_PATH)."""
     voice_path = Path(
-        os.environ.get(
-            "BRAND_VOICE_PATH",
-            str(Path.home() / "Library/CloudStorage/GoogleDrive-charlotte@funnelduo.com"
-                "/My Drive/Charlotte claude/Framework"
-                "/Jackson — Brand Voice (Observed Patterns).md")
-        )
+        os.environ.get("BRAND_VOICE_PATH") or "./brand_voice.md"
     )
 
     if voice_path.exists():
@@ -94,10 +98,14 @@ def fetch_url_content(url, max_chars=1500):
 
 def generate_script(topic):
     """
-    Generate a complete 60-second Reel script for Jackson.
+    Generate a complete 60-second Reel script.
     Returns a dict with title, hook_line, script_table, caption, cta_keyword.
     """
-    client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+    client = _llm_client()
+
+    creator_name = os.environ.get("CREATOR_NAME") or "the creator"
+    creator_bio = os.environ.get("CREATOR_BIO") or "an Instagram content creator"
+    creator_audience = os.environ.get("CREATOR_AUDIENCE") or "viewers interested in AI and technology"
 
     transcripts = load_transcripts()
     brand_voice = load_brand_voice()
@@ -113,9 +121,9 @@ def generate_script(topic):
         print(f"[ScriptWriter] No body text — fetching article: {topic_url[:80]}")
         topic_text = fetch_url_content(topic_url)
 
-    prompt = f"""You are writing a 60-second Instagram Reel script for Jackson Yew.
+    prompt = f"""You are writing a 60-second Instagram Reel script for {creator_name}.
 
-Jackson is an AI business advisor. His audience: CEOs and founders who want to lead with AI, not follow it. His positioning: calm authority, practical insight, no hype.
+{creator_name} is {creator_bio}. Audience: {creator_audience}. Positioning: calm authority, practical insight, no hype.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 STEP 1 — STUDY THE REFERENCE FORMAT
@@ -124,14 +132,14 @@ Below are real reference transcripts. Study the STRUCTURE and PACING — not the
 Notice:
 - Opens with ONE shocking/surprising fact. No intro. No "Hey guys." Cold start.
 - Explains what happened in short, punchy sentences.
-- Finds the non-obvious business angle — the thing nobody else is saying.
+- Finds the non-obvious angle — the thing nobody else is saying.
 - Ends with a specific, actionable takeaway or prediction.
 - Never uses jargon. Speaks to smart non-technical people.
 
 {transcripts}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
-STEP 2 — APPLY JACKSON'S BRAND VOICE (STRICT)
+STEP 2 — APPLY THE BRAND VOICE (STRICT)
 ━━━━━━━━━━━━━━━━━━━━━━━━
 {brand_voice}
 
@@ -146,60 +154,58 @@ Context: {topic_text}
 ━━━━━━━━━━━━━━━━━━━━━━━━
 YOUR TASK
 ━━━━━━━━━━━━━━━━━━━━━━━━
-Write a 60-second Reel script using the reference FORMAT but Jackson's VOICE.
+Write a 15-second short-form Reel script using the reference FORMAT but {creator_name}'s VOICE. This is SHORT — every word counts.
 
-Structure (follow this timing exactly):
-- 0:00–0:06: HOOK — One sentence. Surprising fact or shocking statement about what just happened. Cold start.
-- 0:06–0:22: SITUATION — What exactly happened. Short punchy sentences. Facts only.
-- 0:22–0:42: INSIGHT — The non-obvious angle. What this actually means for CEOs. The thing nobody else is saying.
-- 0:42–0:55: ACTION — What a smart CEO should do about this. Specific. Practical. Confident.
-- 0:55–1:00: CTA — Simple. "Follow for more." or similar.
+Structure (follow this timing EXACTLY — exactly 3 segments):
+- 0:00–0:04: HOOK — One sentence. Surprising/intriguing claim or pattern. Cold start. Stop the scroll.
+- 0:04–0:13: INSIGHT — The valuable nugget. Show what it is, how it works, why it matters. Punchy.
+- 0:13–0:15: CTA — Simple. Auto-filled, do not write.
 
-Jackson voice rules (every rule must be followed):
+Voice rules (every rule must be followed):
 - Short standalone fragments. Period between them. No em-dashes.
 - No exclamation marks. No emoji. No rhetorical questions.
-- Specific numbers and exact names always. Never vague ("a few companies" → name them).
+- Specific tool/feature names always. Never vague ("an AI tool" → name it).
 - Starts cold. No "Today I want to tell you about" preambles.
-- Sounds like he's recalling something out loud, not reading a script.
-- CEO-positioned: not a hacker tip, a business insight.
+- Sounds like recalling something out loud, not reading a script.
+- Audience-positioned: a practical Vibe Coding insight for {creator_audience}.
 
 CRITICAL LENGTH CONSTRAINT:
-- TOTAL VO across all segments must be 140-160 words MAX.
-- This is a 60-second reel — at natural TTS pace (~150 wpm), 150 words is the limit.
-- Do NOT exceed this — Jackson should sound calm and unhurried, not rushed.
+- TOTAL VO across all segments must be 30-40 words MAX.
+- This is a 15-second reel — at natural TTS pace (~150 wpm), 35 words is the limit.
+- Do NOT exceed this — {creator_name} should sound calm and unhurried, not rushed.
 - Each segment word budget:
-  · 0:00–0:06 HOOK: 14-18 words (one sentence)
-  · 0:06–0:22 SITUATION: 35-45 words
-  · 0:22–0:42 INSIGHT: 50-60 words (this is the meat — densest)
-  · 0:42–0:55 ACTION: 30-35 words
-  · 0:55–1:00 CTA: do not write (will be auto-filled)
+  · 0:00–0:04 HOOK: 8-12 words (one sentence)
+  · 0:04–0:13 INSIGHT: 18-22 words (the meat — every word counts)
+  · 0:13–0:15 CTA: do not write (will be auto-filled)
 
-Visual instructions: suggest practical, filmable B-roll for a solo creator. Think screen recordings, close-ups, Jackson talking to camera. No expensive studio shots.
+Visual instructions: short, filmable cutaways. Think screen recordings of the AI tool / code / before-after, or close-ups of {creator_name} talking to camera. Each visual should be sharp and contextual.
 
-Return ONLY valid JSON. No markdown fences. No explanation.
+Return ONLY valid JSON. No markdown fences. No explanation. EXACTLY 3 entries in script_table.
 
 {{
-  "title": "Short punchy video title (for Google Drive filing)",
-  "hook_line": "The exact first sentence Jackson says",
-  "duration_seconds": 60,
+  "title": "Short punchy video title",
+  "hook_line": "The exact first sentence {creator_name} says",
+  "duration_seconds": 15,
   "script_table": [
     {{
-      "time": "0:00–0:06",
-      "vo": "Exact words Jackson speaks",
+      "time": "0:00–0:04",
+      "vo": "Exact words {creator_name} speaks",
       "visual": "What the viewer sees on screen"
     }}
   ],
-  "caption": "Instagram caption in Jackson's voice (3–6 short paragraphs, no bullet points, ends with CTA keyword prompt)",
-  "cta_keyword": "ONE WORD for DM automation (e.g. STRATEGY, CEO, AI, AGENT)"
+  "caption": "Instagram caption in {creator_name}'s voice (1–2 short sentences, MAX 50 words total, no bullet points, ends with CTA keyword prompt)",
+  "cta_keyword": "ONE WORD for DM automation (e.g. CURSOR, BUILD, AI, TIP)"
 }}"""
 
-    response = client.messages.create(
-        model="claude-opus-4-6",
-        max_tokens=3000,
+    response = client.chat.completions.create(
+        model=_llm_model(),
+        max_tokens=6000,
         messages=[{"role": "user", "content": prompt}],
     )
 
-    text = response.content[0].text.strip()
+    text = response.choices[0].message.content.strip()
+    finish_reason = response.choices[0].finish_reason
+    print(f"[ScriptWriter] DeepSeek finished: {finish_reason} ({len(text)} chars)")
 
     # Extract JSON
     match = re.search(r"\{[\s\S]*\}", text)
@@ -217,9 +223,16 @@ Return ONLY valid JSON. No markdown fences. No explanation.
             return result
         except json.JSONDecodeError as e:
             print(f"[ScriptWriter] JSON parse error: {e}")
-            return {"raw": text, "title": topic_title, "error": str(e)}
+            print(f"[ScriptWriter] First 200: {text[:200]!r}")
+            print(f"[ScriptWriter] Last 200:  {text[-200:]!r}")
+            err_kind = "response truncated" if finish_reason == "length" else f"JSON parse: {e}"
+            return {"raw": text, "title": topic_title, "error": err_kind}
 
-    return {"raw": text, "title": topic_title}
+    print(f"[ScriptWriter] No JSON object found in {len(text)}-char response (finish={finish_reason})")
+    print(f"[ScriptWriter] First 200: {text[:200]!r}")
+    print(f"[ScriptWriter] Last 200:  {text[-200:]!r}")
+    err_kind = "response truncated" if finish_reason == "length" else "no JSON in response"
+    return {"raw": text, "title": topic_title, "error": err_kind}
 
 
 # ── Update visuals + timing after user edits the VO ───────────────────────────
@@ -230,17 +243,19 @@ def update_visuals_and_timing(script, topic):
     columns to match. User's VO, hook_line, caption, cta_keyword are untouched.
 
     Total duration is recomputed proportionally to word count (target 60s).
-    Visuals are rewritten by Claude to be practical, filmable cutaway descriptions
+    Visuals are rewritten by the LLM to be practical, filmable cutaway descriptions
     that match each segment's new VO content.
     """
-    client = anthropic.Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"])
+    client = _llm_client()
+
+    creator_name = os.environ.get("CREATOR_NAME") or "the creator"
 
     table = script.get("script_table") or []
     if not table:
         return script
 
-    # Recompute timing first (proportional to word count, target ~60s total)
-    target_duration = 60
+    # Recompute timing first (proportional to word count, target ~15s total)
+    target_duration = 15
     word_counts = [max(1, len((seg.get("vo") or "").split())) for seg in table]
     total_words = sum(word_counts)
     durations = [round(target_duration * w / total_words) for w in word_counts]
@@ -259,7 +274,7 @@ def update_visuals_and_timing(script, topic):
         new_times.append(f"{start//60}:{start%60:02d}–{end//60}:{end%60:02d}")
         cursor = end
 
-    # Now ask Claude to write fresh visuals for each segment based on the new VO
+    # Now ask the LLM to write fresh visuals for each segment based on the new VO
     topic_title = (script.get("title") or topic.get("title") or "").strip()
     segments_for_prompt = "\n".join(
         f"  Segment {i+1} ({new_times[i]}, {durations[i]}s): \"{seg.get('vo', '')}\""
@@ -276,7 +291,7 @@ Segments (with user-edited VO):
 Rules for each visual description:
 - Practical, filmable B-roll for a solo creator
 - Match the segment's VO content closely
-- Avoid mentioning "Jackson" or "the presenter" by name — describe scenes / objects / actions
+- Avoid mentioning "{creator_name}" or "the presenter" by name — describe scenes / objects / actions
 - Examples: "Close-up of hands typing on a laptop, code visible on screen", "Aerial shot of a city skyline at dusk", "Slow pan over a desk with notebook and coffee"
 - Keep each visual description under 120 characters
 
@@ -290,12 +305,14 @@ Return ONLY valid JSON. No markdown, no explanation. Format:
 }}
 """
 
-    response = client.messages.create(
-        model="claude-opus-4-6",
-        max_tokens=1500,
+    response = client.chat.completions.create(
+        model=_llm_model(),
+        max_tokens=3000,
         messages=[{"role": "user", "content": prompt}],
     )
-    text = response.content[0].text.strip()
+    text = response.choices[0].message.content.strip()
+    finish_reason = response.choices[0].finish_reason
+    print(f"[ScriptWriter] Visual regen finished: {finish_reason} ({len(text)} chars)")
     match = re.search(r"\{[\s\S]*\}", text)
     visuals = []
     if match:

@@ -1,5 +1,5 @@
 """
-Jackson Content Pipeline — Flask Server
+Jay Content Pipeline — Flask Server
 Run via start.command or: python3 app.py
 Opens at http://localhost:5001
 """
@@ -168,16 +168,10 @@ def get_status(job_id):
 
 @app.route("/api/history")
 def get_history():
-    """Return a list of past output folders from Google Drive."""
+    """Return a list of past output folders from the local working directory."""
     try:
-        drive_base = Path(
-            os.environ.get(
-                "GOOGLE_DRIVE_OUTPUT",
-                str(Path.home() / "Library/CloudStorage/GoogleDrive-charlotte@funnelduo.com"
-                    "/My Drive/Charlotte claude")
-            )
-        )
-        output_dir = drive_base / "Jackson Pipeline Output"
+        base = Path(os.environ.get("OUTPUT_DIR") or "./output").expanduser().resolve()
+        output_dir = base / "Jay Pipeline Output"
 
         if not output_dir.exists():
             return jsonify({"success": True, "history": []})
@@ -206,7 +200,7 @@ def get_history():
 
 @app.route("/api/push-to-notion", methods=["POST"])
 def push_to_notion():
-    """Push the approved script directly into Jackson's Notion Docs database."""
+    """Push the approved script directly into Jay's Notion Docs database."""
     try:
         data = request.get_json()
         script = data.get("script")
@@ -229,7 +223,7 @@ def push_to_notion():
 def check_config():
     """Check which API keys are configured."""
     config = {
-        "anthropic": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        "deepseek": bool(os.environ.get("DEEPSEEK_API_KEY")),
         "elevenlabs": bool(os.environ.get("ELEVENLABS_API_KEY") and os.environ.get("ELEVENLABS_VOICE_ID")),
         "kling": _check_higgsfield_auth(),
         "weavy": bool(os.environ.get("WEAVY_API_KEY")),
@@ -253,15 +247,15 @@ def _run_pipeline_thread(job_id, script, topic):
 
     try:
         print(f"\n[Pipeline] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-        print(f"[Pipeline] Job {job_id} starting — VERSION v3.7 (Kling sound + STS to Jackson)")
+        print(f"[Pipeline] Job {job_id} starting — VERSION v3.7 (Kling sound + STS to Jay)")
         print(f"[Pipeline] If you don't see this line, you're running OLD code — restart start.command")
         print(f"[Pipeline] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
 
         from pipeline.storage import get_output_folder
         folder = get_output_folder()
 
-        # Step 1: Generate Kling clips (with --sound on) AND STS-convert each to Jackson's voice.
-        # Each clip ends up with Jackson's voice + Kling's lipsync intact.
+        # Step 1: Generate Kling clips (with --sound on) AND STS-convert each to Jay's voice.
+        # Each clip ends up with Jay's voice + Kling's lipsync intact.
         update("video", "running")
         update("audio", "running")
         from pipeline.video import generate_video_clips
@@ -269,19 +263,19 @@ def _run_pipeline_thread(job_id, script, topic):
         update("video", "done")
         update("audio", "done")
 
-        # Build a single jackson_voice.mp3 by concatenating all per-clip Jackson audios
+        # Build a single jay_voice.mp3 by concatenating all per-clip Jay audios
         # (this file is for the editor's reference and for the final_video mux).
         import subprocess as _sp
         concat_audio = folder / "_audio_concat.txt"
         concat_audio.write_text("\n".join(f"file '{Path(c['local_path']).name}'" for c in clips))
-        audio_path = str(folder / "jackson_voice.mp3")
+        audio_path = str(folder / "jay_voice.mp3")
         _r = _sp.run(
             ["/opt/homebrew/bin/ffmpeg", "-y", "-f", "concat", "-safe", "0",
              "-i", str(concat_audio), "-vn", "-c:a", "libmp3lame", "-q:a", "4", audio_path],
             capture_output=True, text=True, timeout=120,
         )
         if _r.returncode != 0:
-            print(f"[Pipeline] jackson_voice.mp3 concat warning: {_r.stderr[:200]}")
+            print(f"[Pipeline] jay_voice.mp3 concat warning: {_r.stderr[:200]}")
         concat_audio.unlink(missing_ok=True)
 
         # Measure final audio duration for downstream merge -t cutoff
@@ -342,10 +336,8 @@ def _count_transcripts():
     """Count reference transcripts found on disk."""
     try:
         transcript_dir = Path(
-            os.environ.get(
-                "TRANSCRIPTS_DIR",
-                str(Path.home() / "reference_transcripts")
-            )
+            os.environ.get("TRANSCRIPTS_DIR")
+            or str(Path.home() / "reference_transcripts")
         )
         return len(list(transcript_dir.glob("*.pdf"))) if transcript_dir.exists() else 0
     except Exception:
@@ -359,7 +351,7 @@ def _count_transcripts():
 if __name__ == "__main__":
     port = 5001
     print(f"\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    print(f"  Jackson Content Pipeline  [v3.12 — privacy + chunking + audio + broll dedup]")
+    print(f"  Jay Content Pipeline  [v3.12 — privacy + chunking + audio + broll dedup]")
     print(f"  http://localhost:{port}")
     print(f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n")
 

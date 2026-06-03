@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Jackson Content Pipeline</title>
+<title>Jay Content Pipeline</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -548,7 +548,7 @@
   <div class="logo">
     <div class="logo-mark">J</div>
     <div>
-      <div class="logo-text">Jackson Content Pipeline</div>
+      <div class="logo-text">Jay Content Pipeline</div>
       <div class="logo-sub">Daily Reel Automation</div>
     </div>
   </div>
@@ -569,7 +569,7 @@
   <!-- Hero -->
   <div class="hero" id="hero-section">
     <div class="hero-date" id="hero-date"></div>
-    <h1 class="hero-title">What's Jackson posting <span>today?</span></h1>
+    <h1 class="hero-title">What's Jay posting <span>today?</span></h1>
     <p class="hero-sub">Scrape trending AI topics · Score them · Generate a script · Done in 5 minutes.</p>
     <button class="btn-run" id="btn-run-topics" onclick="runTopicScrape()">
       <span>🔍</span>
@@ -593,10 +593,10 @@
   <div class="section hidden" id="section-script">
     <div class="section-header">
       <span class="section-title">Step 2 — Review Script</span>
-      <span class="step-badge" id="script-badge">60 sec · punchy news format · Jackson voice</span>
+      <span class="step-badge" id="script-badge">15 sec · short-form Vibe Coding tip · Jay voice</span>
     </div>
     <div id="script-loading" class="loading-bar hidden">
-      <span class="loading-ring"></span> Generating script using reference transcripts + Jackson's voice...
+      <span class="loading-ring"></span> Generating script using reference transcripts + voice...
     </div>
     <div id="script-panel" class="hidden"></div>
   </div>
@@ -629,7 +629,7 @@
       </button>
     </div>
     <div id="pipeline-complete" class="hidden" style="margin-top:16px; padding:16px; background:rgba(34,197,94,0.06); border:1px solid rgba(34,197,94,0.2); border-radius:10px; font-size:13px; color:var(--green);">
-      ✅ Package ready in Google Drive → Jackson Pipeline Output. Your editor can grab it from there.
+      ✅ Package ready in ./output/Jay Pipeline Output/. Your editor can grab it from there.
     </div>
   </div>
 
@@ -683,12 +683,12 @@
       const msg = document.getElementById("config-msg");
 
       const missing = [];
-      if (!cfg.anthropic) missing.push("Claude API key");
+      if (!cfg.deepseek) missing.push("DeepSeek API key");
       if (!cfg.elevenlabs) missing.push("ElevenLabs");
       if (!cfg.kling) missing.push("Higgsfield (run: higgsfield auth login)");
 
       if (missing.length > 0) {
-        msg.innerHTML = `⚠️ Missing in <strong>.env</strong>: ${missing.join(", ")}. ${cfg.anthropic ? "Topic scraping + script generation are working fine." : "Add your Claude API key to enable script generation."}`;
+        msg.innerHTML = `⚠️ Missing in <strong>.env</strong>: ${missing.join(", ")}. ${cfg.deepseek ? "Topic scraping + script generation are working fine." : "Add your DeepSeek API key to enable script generation."}`;
         bar.classList.add("visible");
       }
 
@@ -765,7 +765,7 @@
           ${t.hook ? `<div class="topic-hook">"${escHtml(t.hook)}"</div>` : ""}
           <div class="topic-scores">
             <span class="score-pill">⏱ Timeliness <span class="val">${t.timeliness}/10</span></span>
-            <span class="score-pill">👔 CEO fit <span class="val">${t.ceo_resonance}/10</span></span>
+            <span class="score-pill">👔 Audience fit <span class="val">${t.audience_resonance}/10</span></span>
             <span class="score-pill">🎬 60s fit <span class="val">${t.format_fit}/10</span></span>
             <span class="score-pill">🔥 Viral <span class="val">${t.viral_potential}/10</span></span>
           </div>
@@ -969,9 +969,9 @@
 
   // ── Pipeline Steps ──
   const STEPS = [
-    { key: "video", icon: "🎬", name: "Generate Video Clips", desc: "Kling 3.0 with sound — Jackson lipsynced to each script chunk" },
-    { key: "audio", icon: "🎙", name: "Convert Voice to Jackson", desc: "ElevenLabs STS — clean audio, swap American voice → Jackson's voice" },
-    { key: "broll", icon: "🎥", name: "Generate B-roll", desc: "Real Jackson clips (priority) · Veo AI (no-people) · Pexels filler" },
+    { key: "video", icon: "🎬", name: "Generate Video Clips", desc: "Kling 3.0 with sound — Jay lipsynced to each script chunk" },
+    { key: "audio", icon: "🎙", name: "Convert Voice to Jay", desc: "ElevenLabs STS — clean audio, swap American voice → Jay's voice" },
+    { key: "broll", icon: "🎥", name: "Generate B-roll", desc: "Real Jay clips (priority) · Veo AI (no-people) · Pexels filler" },
     { key: "drive", icon: "📁", name: "Save to Google Drive", desc: "All files saved to today's dated folder — clips, audio, B-roll, final video" },
   ];
 

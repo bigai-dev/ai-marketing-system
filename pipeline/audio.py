@@ -1,15 +1,15 @@
 """
-Audio Generator — converts the full script VO to Jackson's voice using ElevenLabs TTS.
+Audio Generator — converts the full script VO to Jay's voice using ElevenLabs TTS.
 Saves one MP3 file covering the entire script.
 
 Also provides Speech-to-Speech (STS) conversion: takes any audio (e.g. Kling's
-American voice from a generated clip) and converts it to Jackson's voice while
+American voice from a generated clip) and converts it to Jay's voice while
 preserving timing and pacing. Used so Kling-generated clips with proper lipsync
-can have Jackson's voice swapped in without breaking the lipsync.
+can have Jay's voice swapped in without breaking the lipsync.
 
 Requires in .env:
   ELEVENLABS_API_KEY
-  ELEVENLABS_VOICE_ID  — Jackson's trained voice ID
+  ELEVENLABS_VOICE_ID  — Jay's trained voice ID
 """
 
 import os
@@ -23,7 +23,7 @@ FFMPEG = os.environ.get("FFMPEG_PATH", "/opt/homebrew/bin/ffmpeg")
 
 def generate_audio(script, output_dir=None):
     """
-    Generate the full script as a single audio file using Jackson's ElevenLabs voice.
+    Generate the full script as a single audio file using Jay's ElevenLabs voice.
     Returns the path to the saved .mp3 file.
     """
     api_key = os.environ.get("ELEVENLABS_API_KEY")
@@ -40,7 +40,7 @@ def generate_audio(script, output_dir=None):
     if not full_text:
         raise ValueError("Script has no VO text to convert to audio")
 
-    print(f"[Audio] Generating Jackson's voice ({len(full_text)} characters)...")
+    print(f"[Audio] Generating Jay's voice ({len(full_text)} characters)...")
 
     response = requests.post(
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
@@ -68,16 +68,14 @@ def generate_audio(script, output_dir=None):
         )
 
     if output_dir is None:
-        output_dir = Path(os.environ.get(
-            "GOOGLE_DRIVE_OUTPUT",
-            str(Path.home() / "Library/CloudStorage/GoogleDrive-charlotte@funnelduo.com"
-                "/My Drive/Charlotte claude")
-        )) / "Jackson Pipeline Output" / "temp"
+        output_dir = Path(
+            os.environ.get("OUTPUT_DIR") or "./output"
+        ).expanduser().resolve() / "Jay Pipeline Output" / "temp"
 
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    audio_path = output_dir / f"jackson_voice_{int(time.time())}.mp3"
+    audio_path = output_dir / f"jay_voice_{int(time.time())}.mp3"
     audio_path.write_bytes(response.content)
 
     print(f"[Audio] Saved: {audio_path.name}")
@@ -90,13 +88,13 @@ def generate_audio(script, output_dir=None):
 CLIP_HEAD_TRIM = 1.0
 
 
-def convert_clip_to_jackson_voice(input_clip_path, output_clip_path):
+def convert_clip_to_jay_voice(input_clip_path, output_clip_path):
     """
     Take a video clip with audio (Kling-generated American voice + lipsync), then:
       1. Extract audio
       2. Clean: highpass filter (cut < 100Hz mic-pop rumble) + FFT denoise
       3. Trim first CLIP_HEAD_TRIM seconds (skip the breath/sigh at clip start)
-      4. STS convert to Jackson's voice (high stability for consistent voice)
+      4. STS convert to Jay's voice (high stability for consistent voice)
       5. Trim same amount from video → re-mux audio + video, lengths matched
     Returns True on success, False on failure.
     """
@@ -110,7 +108,7 @@ def convert_clip_to_jackson_voice(input_clip_path, output_clip_path):
     output_path = Path(output_clip_path)
     tmp_dir = output_path.parent
     cleaned_audio = tmp_dir / f".{input_path.stem}_cleaned.mp3"
-    jackson_audio = tmp_dir / f".{input_path.stem}_jackson.mp3"
+    jay_audio = tmp_dir / f".{input_path.stem}_jay.mp3"
 
     try:
         # Step 1+2+3: Extract → clean → trim head, all in one ffmpeg pass
@@ -164,14 +162,14 @@ def convert_clip_to_jackson_voice(input_clip_path, output_clip_path):
             print(f"[STS] ElevenLabs error {sts_response.status_code}: {sts_response.text[:200]}")
             return False
 
-        jackson_audio.write_bytes(sts_response.content)
+        jay_audio.write_bytes(sts_response.content)
 
         # Step 5: Mux — trim head from video to match audio trim, re-encode video
         # so we can do precise frame-level trim.
         r = subprocess.run(
             [FFMPEG, "-y",
              "-ss", str(CLIP_HEAD_TRIM), "-i", str(input_path),  # video, head-trimmed
-             "-i", str(jackson_audio),                            # cleaned + STS audio
+             "-i", str(jay_audio),                            # cleaned + STS audio
              "-c:v", "libx264", "-preset", "fast", "-crf", "23",
              "-c:a", "aac",
              "-map", "0:v:0", "-map", "1:a:0",
@@ -188,7 +186,7 @@ def convert_clip_to_jackson_voice(input_clip_path, output_clip_path):
         print(f"[STS] Exception: {e}")
         return False
     finally:
-        for f in (cleaned_audio, jackson_audio):
+        for f in (cleaned_audio, jay_audio):
             try:
                 f.unlink(missing_ok=True)
             except Exception:

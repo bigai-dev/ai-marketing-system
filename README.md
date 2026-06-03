@@ -1,4 +1,4 @@
-# Jackson Content Pipeline
+# Jay Content Pipeline
 
 Automated daily content pipeline for an AI advisor's Instagram Reels. Scrapes
 trending AI topics → generates a 60-second script in the host's voice → produces
@@ -11,7 +11,7 @@ Flask UI at `localhost:5001`.
 ```
 ┌────────────────────────────────────────────────────────────────────┐
 │ 1. Scrape & score topics        (Reddit / HackerNews / ProductHunt)│
-│ 2. Generate script              (Claude Opus — reference format)   │
+│ 2. Generate script              (DeepSeek — reference format)      │
 │ 3. User reviews & edits in UI                                       │
 │ 4. Generate Kling 3.0 clips     (with sound on, lipsynced to chunk)│
 │ 5. ElevenLabs Speech-to-Speech  (American voice → host's voice)    │
@@ -37,12 +37,12 @@ authentic.
 ```bash
 # 1. Clone
 git clone <repo-url>
-cd "Jackson Pipeline"
+cd "Jay Pipeline"
 
 # 2. Configure secrets
 cp .env.example .env
 # Edit .env and fill in:
-#   ANTHROPIC_API_KEY
+#   DEEPSEEK_API_KEY
 #   ELEVENLABS_API_KEY  + ELEVENLABS_VOICE_ID
 #   PEXELS_API_KEY
 #   NOTION_API_KEY     (optional)
@@ -57,7 +57,7 @@ higgsfield auth login
 # These are used as the start frames for each Kling clip.
 
 # 5. (Optional) Add real B-roll footage
-# Either set JACKSON_BROLL_DIR in .env to point at your real-clips folder,
+# Either set JAY_BROLL_DIR in .env to point at your real-clips folder,
 # or drop clips into ./broll_real/. Organise by subfolder
 # (e.g. "On laptop/clip01.mov") — the pipeline uses folder names as keywords.
 
@@ -73,13 +73,13 @@ higgsfield auth login
 3. Edit any cell (VO, visual, hook, caption) directly in the table
 4. Click **Approve Script — Run Pipeline →**
 5. Watch the progress bar. Roughly 40-60 minutes end-to-end.
-6. When done: open the dated folder in `GOOGLE_DRIVE_OUTPUT/Jackson Pipeline Output/YYYY-MM-DD/`
+6. When done: open the dated folder in `OUTPUT_DIR/Jay Pipeline Output/YYYY-MM-DD/` (defaults to `./output/Jay Pipeline Output/YYYY-MM-DD/`)
 
 You'll find:
 - `final_video.mp4` — the finished reel (voice + lipsynced video)
 - `clip_01.mp4 … clip_NN.mp4` — individual chunks with host's voice baked in
 - `broll_01.mp4 … broll_MM.mp4` — cutaway footage (real / AI / stock mix)
-- `jackson_voice.mp3` — full voiceover as standalone audio
+- `jay_voice.mp3` — full voiceover as standalone audio
 - `script.md` + `script_raw.json` + `EDITOR_README.md`
 
 ## Costs per run (approximate)
@@ -99,8 +99,8 @@ app.py                  Flask server + pipeline orchestration
 start.command           Mac one-click launcher (venv + python3 app.py)
 pipeline/
   scraper.py            Reddit/HN/ProductHunt topic scraping
-  scorer.py             Claude scores topics
-  script_writer.py      Claude writes the 60s script
+  scorer.py             DeepSeek scores topics
+  script_writer.py      DeepSeek writes the 60s script
   video.py              Kling 3.0 generation + STS conversion per clip
   audio.py              ElevenLabs TTS + STS helpers
   broll.py              Real-folder matching + Higgsfield Veo + Pexels

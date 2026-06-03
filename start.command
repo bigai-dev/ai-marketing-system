@@ -1,6 +1,6 @@
 #!/bin/bash
 # ─────────────────────────────────────────────
-#  Jackson Content Pipeline — Start Script
+#  Jay Content Pipeline — Start Script
 #  Double-click this file to launch the app
 # ─────────────────────────────────────────────
 
@@ -8,7 +8,7 @@
 cd "$(dirname "$0")"
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  Jackson Content Pipeline"
+echo "  Jay Content Pipeline"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 # Check for .env file
@@ -43,7 +43,7 @@ else
 fi
 
 echo ""
-echo "🚀 Starting Jackson Pipeline..."
+echo "🚀 Starting Jay Pipeline..."
 echo "   Opening in your browser at http://localhost:5001"
 echo ""
 echo "   (Keep this window open while using the app)"
