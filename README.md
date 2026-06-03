@@ -1,124 +1,117 @@
 # Jay Content Pipeline
 
-Automated daily content pipeline for an AI advisor's Instagram Reels. Scrapes
-trending AI topics → generates a 60-second script in the host's voice → produces
-talking-head video clips → swaps the AI-generated voice to the host's real voice →
-fetches B-roll → assembles a finished `final_video.mp4`. Runs locally via a small
-Flask UI at `localhost:5001`.
+An automated, local content studio that turns today's trending AI topics into a finished, ready-to-post Instagram Reel.
 
-## Architecture (v3.10)
+This tool scrapes trending AI and "vibe coding" topics, drafts a short-form video script in the creator's brand voice, generates talking-head clips, swaps in the creator's real voice, gathers B-roll stock footage, and stitches the clips into a single `final_video.mp4`. It is built for a solo creator who wants a hands-off daily Reels workflow they can review and approve from a simple web page.
 
-```
-┌────────────────────────────────────────────────────────────────────┐
-│ 1. Scrape & score topics        (Reddit / HackerNews / ProductHunt)│
-│ 2. Generate script              (DeepSeek — reference format)      │
-│ 3. User reviews & edits in UI                                       │
-│ 4. Generate Kling 3.0 clips     (with sound on, lipsynced to chunk)│
-│ 5. ElevenLabs Speech-to-Speech  (American voice → host's voice)    │
-│ 6. Fetch B-roll                 (real folder → Veo AI → Pexels)    │
-│ 7. ffmpeg concat → final_video.mp4                                 │
-└────────────────────────────────────────────────────────────────────┘
-```
+## Features
 
-Key idea: Kling generates video WITH American-English audio so the mouth
-lipsyncs to its own speech. ElevenLabs STS then replaces just the audio with
-the host's voice while preserving timing → lipsync stays correct, voice sounds
-authentic.
+- One-click topic discovery: scrapes trending AI and vibe-coding topics from Hacker News and Product Hunt (Reddit optional), then scores them with an LLM and surfaces the top picks.
+- Script generation in your voice: writes a 15-second short-form Reel script (3 segments) using the DeepSeek model, shaped by reference transcripts and an optional brand-voice guide.
+- Editable script table in the browser: review and edit voiceover, visuals, hook, and caption, and re-generate the timing and visual columns to match your edits.
+- Talking-head video clips: generates per-segment clips with Kling 3.0 via the Higgsfield CLI, using a reference photo so every clip looks consistent.
+- Real-voice swap: uses ElevenLabs Speech-to-Speech to replace the generated American voice with the creator's own voice while keeping the lipsync intact.
+- B-roll cutaways: downloads one free Pexels stock clip per segment. The code also has slots for matching your own real footage folder and for AI-generated Veo clips, but both of those slots are disabled by default — only the Pexels stock path runs out of the box.
+- Final assembly: concatenates the talking-head clips with ffmpeg into a finished `final_video.mp4`, plus a standalone voiceover MP3, a Markdown script, and an editor README. B-roll clips are saved as separate files (`broll_01.mp4`, etc.) for you to cut in manually — they are not merged into `final_video.mp4`.
+- Background jobs with live status: the pipeline runs in the background and the UI polls a status endpoint so you can watch progress.
+- History view: lists your recent output folders so you can find past Reels.
+- Save and publish helpers: save the script on its own to a dated local folder, or push an approved script into a Notion database.
 
-## Prerequisites
+## Tech Stack
 
-- macOS (the install script + paths are Mac-flavoured; Linux works with tweaks)
-- Python 3.10+
+- Language: Python 3.10+
+- Web framework: Flask (small local web UI and JSON API)
+- Frontend: a single HTML template (`templates/index.html`)
+- AI script + scoring: DeepSeek, accessed via the OpenAI Python SDK
+- Voice: ElevenLabs (text-to-speech and speech-to-speech)
+- Video generation: Kling 3.0 via the Higgsfield CLI (Veo 3.1 Lite B-roll generation is wired up but disabled by default)
+- Stock footage: Pexels API (the default B-roll source)
+- Media processing: ffmpeg / ffprobe
+- Topic sources: Hacker News, Product Hunt, and optionally Reddit
+- Optional publishing: Notion API
+- Other libraries: requests, python-dotenv, feedparser, pdfminer.six
+
+## Getting Started
+
+### Prerequisites
+
+- macOS (the launcher and default paths are Mac-flavoured; Linux works with tweaks)
+- Python 3.10 or newer
 - ffmpeg (`brew install ffmpeg`)
-- A few API keys (see `.env.example`)
+- The Higgsfield CLI, authenticated (used for video generation)
+- API keys for the services you want to use (see Environment Variables)
 
-## Setup
+### Installation
 
 ```bash
-# 1. Clone
-git clone <repo-url>
-cd "Jay Pipeline"
+pip install -r requirements.txt
+```
 
-# 2. Configure secrets
-cp .env.example .env
-# Edit .env and fill in:
-#   DEEPSEEK_API_KEY
-#   ELEVENLABS_API_KEY  + ELEVENLABS_VOICE_ID
-#   PEXELS_API_KEY
-#   NOTION_API_KEY     (optional)
-#   ...and update the path variables to match your local folders.
+The included `start.command` launcher will also create a virtual environment and install these dependencies for you on first run.
 
-# 3. Install Higgsfield CLI for video generation
+To enable video generation, install and sign in to the Higgsfield CLI:
+
+```bash
 curl -fsSL https://raw.githubusercontent.com/higgsfield-ai/cli/main/install.sh | sh
 higgsfield auth login
-
-# 4. Add reference photos
-# Drop 1-3 photos of the host into ./photos/ (e.g. Scene 1.jpg, Scene 2.jpg)
-# These are used as the start frames for each Kling clip.
-
-# 5. (Optional) Add real B-roll footage
-# Either set JAY_BROLL_DIR in .env to point at your real-clips folder,
-# or drop clips into ./broll_real/. Organise by subfolder
-# (e.g. "On laptop/clip01.mov") — the pipeline uses folder names as keywords.
-
-# 6. Run
-./start.command        # Mac — double-click or run from terminal
-# Opens http://localhost:5001 automatically
 ```
 
-## How to use the UI
+### Environment Variables
 
-1. Click **Find Today's Topics** → top 3 trending AI topics appear
-2. Click a topic → script generates
-3. Edit any cell (VO, visual, hook, caption) directly in the table
-4. Click **Approve Script — Run Pipeline →**
-5. Watch the progress bar. Roughly 40-60 minutes end-to-end.
-6. When done: open the dated folder in `OUTPUT_DIR/Jay Pipeline Output/YYYY-MM-DD/` (defaults to `./output/Jay Pipeline Output/YYYY-MM-DD/`)
+Copy `.env.example` to `.env` and fill in the values you need:
 
-You'll find:
-- `final_video.mp4` — the finished reel (voice + lipsynced video)
-- `clip_01.mp4 … clip_NN.mp4` — individual chunks with host's voice baked in
-- `broll_01.mp4 … broll_MM.mp4` — cutaway footage (real / AI / stock mix)
-- `jay_voice.mp3` — full voiceover as standalone audio
-- `script.md` + `script_raw.json` + `EDITOR_README.md`
+| Variable | Description |
+|----------|-------------|
+| DEEPSEEK_API_KEY | API key for DeepSeek (topic scoring and script generation) |
+| DEEPSEEK_MODEL | Optional override for the DeepSeek model to use |
+| DEEPSEEK_BASE_URL | Optional override for the DeepSeek API base URL |
+| ELEVENLABS_API_KEY | API key for ElevenLabs voice conversion |
+| ELEVENLABS_VOICE_ID | The creator's ElevenLabs voice ID |
+| KLING_DURATION | Clip length in seconds (5 or 10) |
+| KLING_MODE | Kling quality mode (`std` or `pro`) |
+| PEXELS_API_KEY | Free Pexels API key for stock B-roll footage |
+| NOTION_API_KEY | Optional Notion API key for pushing approved scripts |
+| NOTION_SCRIPTS_DB_ID | Optional Notion database ID for scripts |
+| REDDIT_CLIENT_ID | Optional Reddit app client ID to add Reddit as a topic source |
+| REDDIT_CLIENT_SECRET | Optional Reddit app client secret |
+| CREATOR_NAME | Optional creator name used in the script and scoring prompts |
+| CREATOR_BIO | Optional one-line description of the creator |
+| CREATOR_AUDIENCE | Optional description of the target audience |
+| TRANSCRIPTS_DIR | Optional folder of reference transcript PDFs for style |
+| BRAND_VOICE_PATH | Optional path to a brand-voice Markdown file |
+| OUTPUT_DIR | Optional folder where daily output is written |
+| JAY_BROLL_DIR | Optional folder of real B-roll footage to match against |
 
-## Costs per run (approximate)
+Do not commit your `.env` file or share any real keys, voice IDs, or tokens.
 
-| Component | Quantity | Credits / cost |
-|---|---|---|
-| Kling 3.0 std (10s clip) | ~10-13 clips | ~350 credits (~$5) |
-| ElevenLabs STS | ~2 min audio | ~$0.20 |
-| Higgsfield Veo 3.1 Lite (B-roll) | 5 clips | ~100 credits (~$1.50) |
-| Pexels stock | 5 clips | free |
-| **Total per reel** | | **~$7** |
+### Running Locally
 
-## Project structure
-
-```
-app.py                  Flask server + pipeline orchestration
-start.command           Mac one-click launcher (venv + python3 app.py)
-pipeline/
-  scraper.py            Reddit/HN/ProductHunt topic scraping
-  scorer.py             DeepSeek scores topics
-  script_writer.py      DeepSeek writes the 60s script
-  video.py              Kling 3.0 generation + STS conversion per clip
-  audio.py              ElevenLabs TTS + STS helpers
-  broll.py              Real-folder matching + Higgsfield Veo + Pexels
-  storage.py            File layout, final ffmpeg concat, Notion push
-templates/index.html    The UI
-.env.example            Template for your API keys (copy to .env)
+```bash
+python3 app.py
 ```
 
-## Known limitations
+On macOS you can also double-click `start.command`, which sets up the environment, starts the app, and opens your browser automatically.
 
-- Kling 3.0 lipsync is approximate, not frame-perfect — the editor still typically
-  cuts B-roll over the host's face during the bulk of each segment.
-- Each Kling clip starts with a small "preparing to speak" pause (~0.6s).
-  The pipeline auto-trims this when assembling `final_video.mp4`.
-- Pexels stock footage is generic by nature. The pipeline biases queries toward
-  "no people / no text" to avoid embarrassing AI-generated text, but quality varies.
+Then open http://localhost:5001 in your browser.
 
-## License
+## Project Structure
 
-Private project. Don't redistribute the host's voice ID, photos, or B-roll without
-permission.
+- `app.py` — Flask server and pipeline orchestration (UI routes and JSON API)
+- `start.command` — macOS one-click launcher (sets up the environment and starts the app)
+- `pipeline/` — the core stages of the workflow:
+  - `scraper.py` — pulls trending topics from Hacker News, Product Hunt, and optionally Reddit
+  - `scorer.py` — scores topics with the LLM
+  - `script_writer.py` — generates and refines the Reel script
+  - `video.py` — Kling 3.0 clip generation plus per-clip voice conversion
+  - `audio.py` — ElevenLabs text-to-speech and speech-to-speech helpers
+  - `broll.py` — real-footage matching, AI B-roll, and Pexels fallback
+  - `lipsync.py` — unused stub for an external lipsync service (the active pipeline gets lipsync from Kling-with-sound plus ElevenLabs speech-to-speech instead)
+  - `storage.py` — output file layout, final ffmpeg assembly, and Notion push
+- `templates/index.html` — the web UI
+- `photos/` — reference photos used as start frames for clips
+- `output/` — generated daily output folders
+- `.env.example` — template for your environment variables
+
+## Notes
+
+This is a private, local-first project intended for a single creator's daily workflow. Output is written to dated folders (for example `output/Jay Pipeline Output/YYYY-MM-DD/`) and includes the finished `final_video.mp4`, individual clips, B-roll, a standalone voiceover MP3, and the script in Markdown. Do not redistribute the creator's voice ID, reference photos, or B-roll without permission.
